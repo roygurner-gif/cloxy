@@ -1,5 +1,15 @@
 # Changelog
 
+## 5.3 — 2026-11-29
+
+- **Citations.** `"citations": true` on `/v1/chat/completions` (or
+  `CLOXY_CHAT_CITATIONS=1`) has the model cite injected memories inline as
+  `[1]`, `[2]`, and the response gains `cloxy_citations`: the sources, any
+  cited numbers that weren't given, and a per-sentence check that flags
+  `better_match_elsewhere` when another injected source fits the sentence
+  better (by more than `CLOXY_CITE_MARGIN`, default 0.02). It catches
+  mis-attributed citations; it does not prove a claim is true.
+
 ## 5.2 — 2026-11-14
 
 - **MLX distributed clusters (`cloxy cluster`).** Shard one model across
