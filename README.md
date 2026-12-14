@@ -303,6 +303,11 @@ The suite (no network, no models) covers the SSRF guard and redirect walking, ca
 
 **Is my data sent anywhere?** No.
 
+## Pairs well with
+
+- [Zero Station](https://github.com/roygurner-gif/zero-station): ephemeral macOS/Linux VMs on Apple Silicon for running agents in isolation (`pipx install zero-station`)
+- [DefendR](https://github.com/roygurner-gif/defendr): AI-powered SIEM + red team toolkit for building a home cyber range on a Mac (`pip install defendr`)
+
 ## License
 
 MIT
