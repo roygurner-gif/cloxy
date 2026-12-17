@@ -32,6 +32,11 @@ class UpstreamError(RuntimeError):
 
 
 def _client() -> httpx.AsyncClient:
+    if config.OFFLINE:
+        from ..proxy import is_local_url
+        if not is_local_url(config.LLM_URL):
+            raise UpstreamError(403, f"CLOXY_OFFLINE=1: LLM upstream {config.LLM_URL} is not "
+                                     f"on loopback or a private network")
     headers = {"Authorization": f"Bearer {config.LLM_API_KEY}"} if config.LLM_API_KEY else {}
     return httpx.AsyncClient(base_url=config.LLM_URL, headers=headers,
                              timeout=httpx.Timeout(config.LLM_TIMEOUT, connect=10),

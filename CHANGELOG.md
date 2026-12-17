@@ -1,5 +1,20 @@
 # Changelog
 
+## 5.4 — 2026-12-16
+
+- **Air-gapped mode (`CLOXY_OFFLINE=1`).** `/fetch`, `/search` and `/verify`
+  return 403 without opening a connection; the embedder loads only from the
+  local cache (`local_files_only`) and fails with a clear message if the model
+  isn't there; `HF_HUB_OFFLINE` is set so MLX models also load only from cache;
+  a `CLOXY_LLM_URL` upstream must be on loopback or a private network.
+  `/health` reports `"offline"`.
+- **New default embedder: `snowflake/snowflake-arctic-embed-s`** (Snowflake,
+  US origin, Apache 2.0, 384-dim) in place of `BAAI/bge-small-en-v1.5`, so the
+  default stack has no PRC-origin models for government and defense users.
+  Its query prefix is applied automatically. **Existing databases keep the
+  model they were built with** unless `CLOXY_EMBED_MODEL` is set; to move to
+  Arctic, stop the server and run `cloxy reembed`.
+
 ## 5.3 — 2026-11-29
 
 - **Citations.** `"citations": true` on `/v1/chat/completions` (or

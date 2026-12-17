@@ -45,6 +45,29 @@ def _ip_is_blocked(ip: str) -> bool:
     )
 
 
+def is_local_url(url: str) -> bool:
+    """True if every address the URL's host resolves to is loopback, private
+    or link-local (an LLM upstream allowed in offline mode)."""
+    host = urlparse(url).hostname
+    if not host:
+        return False
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except (socket.gaierror, UnicodeError):
+        return False
+    for info in infos:
+        try:
+            addr = ipaddress.ip_address(info[4][0].split("%")[0])
+        except ValueError:
+            return False
+        if not (addr.is_loopback or addr.is_private or addr.is_link_local):
+            return False
+    return bool(infos)
+
+
+OFFLINE_MESSAGE = "cloxy is in offline mode (CLOXY_OFFLINE=1): web fetch is disabled"
+
+
 def validate_fetch_url(url: str) -> Optional[str]:
     """
     Return None if the URL is safe to fetch, else a human-readable reason.
@@ -116,6 +139,8 @@ async def safe_get(url: str, headers: Optional[dict] = None) -> tuple:
     - Refuses obvious binary content types.
     Raises FetchError with the status to return to the caller.
     """
+    if config.OFFLINE:
+        raise FetchError(403, OFFLINE_MESSAGE)
     headers = headers or default_headers()
     current = url
     async with _make_client() as client:

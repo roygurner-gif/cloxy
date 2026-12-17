@@ -79,7 +79,7 @@ It sends only complete lines that are new since the last pass, tagged with the b
                                             pack whole messages into ~1500-char chunks
                                             header: [2026-09-12 14:40 · rmbr · Board colors]
                                                        │
-                                     embed (bge-small) ─┼─ SQLite: content + project + session
+                                     embed (arctic-s)  ─┼─ SQLite: content + project + session
                                                         │           + ts_start/ts_end + metadata
                                         numpy vector index   +   FTS5 keyword index
                                                        │
@@ -90,7 +90,7 @@ It sends only complete lines that are new since the last pass, tagged with the b
 - **Every agent.** Claude Code and Codex CLI sessions are recognised per file (by name, else by the first line); harness plumbing — system reminders, Codex's environment/AGENTS.md preamble, tool calls, reasoning — is dropped, and each memory records which `agent` wrote it.
 - **Dated and scoped.** Every memory carries the session's working directory (project), timestamps, git branch, and title. Filter with `project`, `since`, `until`.
 - **Hybrid.** Dense vectors catch meaning; FTS5 catches the exact port number, hostname, or flag that embeddings blur. Results are fused and gently tilted toward recent memories (30-day half-life; `recency_weight` 0–1). The `score` on each hit is the fused rank value (typically 0.01–0.04), so compare hits within one query by order, not by magnitude — it is not a cosine similarity like `/verify` reports.
-- **Asymmetric embeddings.** A short question is embedded differently from the long text it searches. Models trained that way (the E5 family) get their `query: ` / `passage: ` prefixes automatically; fastembed does not add them, and without them E5 recall drops sharply. Override with `CLOXY_EMBED_QUERY_PREFIX` / `CLOXY_EMBED_PASSAGE_PREFIX`.
+- **Asymmetric embeddings.** A short question is embedded differently from the long text it searches. Models trained that way get their prefixes automatically (Arctic Embed: a search instruction on queries; E5: `query: ` / `passage: `); fastembed does not add them, and without them E5 recall drops sharply. Override with `CLOXY_EMBED_QUERY_PREFIX` / `CLOXY_EMBED_PASSAGE_PREFIX`.
 - **Optional reranker.** `CLOXY_RERANK=1` runs a small cross-encoder over the top 20.
 - **Self-cleaning.** Delete one memory, a whole source, or force a re-ingest; the vector and keyword indexes stay in sync.
 
@@ -239,9 +239,10 @@ Everything is an environment variable.
 | `CLOXY_WATCH_INTERVAL` | `5` | Seconds between scans |
 | `CLOXY_PUSH_SOURCES` | `claude=~/.claude/projects,codex=~/.codex/sessions` | What `cloxy push` mirrors, as `agent=dir` pairs |
 | `CLOXY_PUSH_INTERVAL` | `10` | Seconds between `cloxy push` passes |
-| `CLOXY_EMBED_MODEL` | `BAAI/bge-small-en-v1.5` | Embedding model (recorded in the DB; change it, then `cloxy reembed`) |
+| `CLOXY_OFFLINE` | *(unset)* | `1` = air-gapped: no web fetch, models load from cache only, LLM upstream must be local. See [Air-gapped](#air-gapped) |
+| `CLOXY_EMBED_MODEL` | `snowflake/snowflake-arctic-embed-s` | Embedding model (recorded in the DB; an existing DB keeps its model unless this is set; change it, then `cloxy reembed`) |
 | `CLOXY_EMBED_DIM` | `384` | Must match the model |
-| `CLOXY_EMBED_QUERY_PREFIX` | by model | Prepended to every query before embedding (`query: ` for E5, empty otherwise) |
+| `CLOXY_EMBED_QUERY_PREFIX` | by model | Prepended to every query before embedding (Arctic's search instruction, `query: ` for E5, empty otherwise) |
 | `CLOXY_EMBED_PASSAGE_PREFIX` | by model | Prepended to stored text before embedding (`passage: ` for E5). Recorded in the DB; change it, then `cloxy reembed` |
 | `CLOXY_RERANK` | *(unset)* | `1` to rerank the top 20 with a cross-encoder |
 | `CLOXY_RERANK_MODEL` | `Xenova/ms-marco-MiniLM-L-6-v2` | Reranker |
@@ -261,6 +262,17 @@ Everything is an environment variable.
 | `CLOXY_HOSTFILE` | `~/.cloxy/hostfile.json` | MLX distributed hostfile for `cloxy cluster` |
 | `CLOXY_CLUSTER_BACKEND` | `jaccl` | Backend when neither `--backend` nor the hostfile names one |
 | `CLOXY_CLUSTER_PORT` | `9056` | Port `cloxy cluster serve` gives `mlx_lm server` |
+
+## Air-gapped
+
+Set `CLOXY_OFFLINE=1` on networks with no internet path:
+
+- `/fetch`, `/search` and `/verify` return 403 without opening a connection.
+- The embedding model loads only from the local cache; if it isn't there, cloxy stops with a message saying what to copy. Prepare the cache on a connected machine (run cloxy once with the same `CLOXY_EMBED_MODEL`), then carry `~/.cloxy/models` across. MLX chat models likewise load only from the Hugging Face cache.
+- A `CLOXY_LLM_URL` upstream must resolve to loopback or a private network.
+- `/health` reports `"offline": true`.
+
+**Model origin.** The default embedder is Snowflake Arctic Embed S (US, Apache 2.0). Until v5.4 it was BAAI bge-small (Beijing Academy of AI). For DoD work, FY26 NDAA §1532 bars contractors from using AI from companies on the Section 1260H list, so check any model you swap in, chat models included.
 
 ## Security
 

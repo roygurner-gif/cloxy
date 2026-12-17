@@ -148,8 +148,19 @@ def _model_cache_dir() -> str:
 
 def init_embedder():
     global embedder
-    logger.info(f"Loading embedding model: {config.EMBED_MODEL} (cache {_model_cache_dir()})")
-    embedder = TextEmbedding(model_name=config.EMBED_MODEL)
+    cache = _model_cache_dir()
+    logger.info(f"Loading embedding model: {config.EMBED_MODEL} (cache {cache})"
+                + (" [offline]" if config.OFFLINE else ""))
+    try:
+        embedder = TextEmbedding(model_name=config.EMBED_MODEL,
+                                 local_files_only=config.OFFLINE)
+    except Exception as e:
+        if not config.OFFLINE:
+            raise
+        raise RuntimeError(
+            f"CLOXY_OFFLINE=1 and embedding model {config.EMBED_MODEL} is not in {cache}. "
+            f"On a connected machine run cloxy once with the same CLOXY_EMBED_MODEL, then "
+            f"copy its models directory here (or set FASTEMBED_CACHE_PATH to it).") from e
     logger.info("Embedding model loaded")
 
 
@@ -342,6 +353,29 @@ async def _migrate():
 EMBED_META_KEYS = ("embed_model", "embed_dim", "embed_passage_prefix")
 
 
+def adopt_stored_embed(stored: dict) -> None:
+    """
+    Keep an existing DB on the embedding model it was built with when
+    CLOXY_EMBED_MODEL isn't set, so changing the default (bge-small ->
+    arctic-embed-s in v5.4) doesn't stop existing installs from starting.
+    Explicit env settings always win; `cloxy reembed` moves to the default.
+    """
+    import os
+    model = stored.get("embed_model")
+    if not model or config.EMBED_MODEL_EXPLICIT or model == config.EMBED_MODEL:
+        return
+    logger.info(f"Existing memory was built with {model}; keeping it. To move to "
+                f"{config.EMBED_MODEL}, stop the server and run `cloxy reembed`.")
+    config.EMBED_MODEL = model
+    if stored.get("embed_dim") and "CLOXY_EMBED_DIM" not in os.environ:
+        config.EMBED_DIM = int(stored["embed_dim"])
+    query, passage = config.default_embed_prefixes(model)
+    if "CLOXY_EMBED_QUERY_PREFIX" not in os.environ:
+        config.EMBED_QUERY_PREFIX = query
+    if "CLOXY_EMBED_PASSAGE_PREFIX" not in os.environ:
+        config.EMBED_PASSAGE_PREFIX = passage
+
+
 def embed_meta_problem(stored: dict, has_data: bool) -> Optional[str]:
     """
     Compare the DB's recorded embedding setup with the configured one.
@@ -384,6 +418,7 @@ async def _check_embed_meta():
     rows = {r[0]: r[1] for r in await db.execute_fetchall("SELECT key, value FROM meta")}
     has_data = (await db.execute_fetchall("SELECT 1 FROM chunks LIMIT 1")) != []
 
+    adopt_stored_embed(rows)
     problem = embed_meta_problem(rows, has_data)
     if problem:
         raise RuntimeError(f"Embedding mismatch: {problem}")
@@ -415,6 +450,7 @@ def preflight_embed_check() -> Optional[str]:
         conn.close()
     except sqlite3.Error:
         return None  # pre-v4 DB without a meta table; the lifespan path handles it
+    adopt_stored_embed(rows)
     problem = embed_meta_problem(rows, has_data)
     return f"embedding mismatch: {problem}" if problem else None
 

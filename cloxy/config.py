@@ -61,20 +61,40 @@ MAX_REDIRECTS = 5                 # each hop is re-checked by the SSRF guard
 # metadata (169.254.169.254). Set CLOXY_ALLOW_PRIVATE_URLS=1 for local scraping.
 ALLOW_PRIVATE_URLS = _flag("CLOXY_ALLOW_PRIVATE_URLS")
 
+# --- Air-gapped mode ---
+# CLOXY_OFFLINE=1: no web fetch/search/verify, models load only from the local
+# cache (never downloaded), and an upstream LLM must be on loopback or a private
+# network. Set before any Hugging Face library is imported (mlx-lm is lazy).
+OFFLINE = _flag("CLOXY_OFFLINE")
+if OFFLINE:
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+    os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+
 # --- Memory ---
-EMBED_MODEL = os.environ.get("CLOXY_EMBED_MODEL", "BAAI/bge-small-en-v1.5")
+# Default embedder: Snowflake Arctic Embed S (US origin, Apache 2.0, 384-dim).
+# Until v5.4 the default was BAAI/bge-small-en-v1.5. An existing DB keeps the
+# model it was built with unless CLOXY_EMBED_MODEL is set (memory.adopt_stored_embed);
+# `cloxy reembed` moves it to the current default.
+EMBED_MODEL_DEFAULT = "snowflake/snowflake-arctic-embed-s"
+EMBED_MODEL_EXPLICIT = "CLOXY_EMBED_MODEL" in os.environ
+EMBED_MODEL = os.environ.get("CLOXY_EMBED_MODEL", EMBED_MODEL_DEFAULT)
 EMBED_DIM = int(os.environ.get("CLOXY_EMBED_DIM", 384))
+
+ARCTIC_QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 
 
 def default_embed_prefixes(model: str) -> tuple:
     """
     (query prefix, passage prefix) the model was trained with. E5 models
     expect "query: " / "passage: " and measurably lose recall without them
-    (fastembed does not add them); BGE and most others take raw text.
+    (fastembed does not add them); Arctic Embed prefixes queries only; BGE
+    and most others take raw text.
     """
     name = model.rsplit("/", 1)[-1].lower()
     if name.startswith("e5-") or "-e5-" in name or name.startswith("multilingual-e5"):
         return ("query: ", "passage: ")
+    if name.startswith("snowflake-arctic-embed"):
+        return (ARCTIC_QUERY_PREFIX, "")
     return ("", "")
 
 

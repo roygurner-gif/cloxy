@@ -203,6 +203,7 @@ async def health():
         "memories": count,
         "vector_index_size": memory.vec_index.size,
         "embed_model": config.EMBED_MODEL,
+        "offline": config.OFFLINE,
         "auth": "enabled" if config.API_KEY else "disabled",
         "watcher": {k: watcher.status[k] for k in ("running", "dirs", "scans", "last_scan_at")},
         "timestamp": datetime.now(timezone.utc).isoformat(),

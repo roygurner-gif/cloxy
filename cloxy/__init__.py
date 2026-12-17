@@ -1,3 +1,3 @@
 """CLOXY — give your local AI eyes and memory."""
 
-__version__ = "5.3"
+__version__ = "5.4"
